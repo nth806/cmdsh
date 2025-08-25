@@ -1,0 +1,73 @@
+#/bin/bash
+
+BASE_DIR=`cd $(dirname "$0"); pwd`
+. ${BASE_DIR}/include.sh
+
+REPOS_PATH=$HOME/.svnrepos
+LISTEN_PORT=3690
+
+function action () {
+  local PROCESS_ID=`getProcessId`
+  case "$1" in
+    'status')
+      if [ "x$PROCESS_ID" != "x" ]
+      then
+        echo "Server is running process id ${PROCESS_ID}"
+      else
+        echo "Server stopped"
+      fi
+      ;;
+
+    'stop')
+      stopService
+      ;;
+
+    'start')
+      if [ "x$PROCESS_ID" != "x" ]
+      then
+        echo "Server is running"
+        return 1
+      fi
+
+      local tmp_process=`/bin/ps ax | /usr/bin/grep svnserve | /usr/bin/wc -l`
+      tmp_process=`echo $tmp_process`
+      if  [ "x$tmp_process" != "x1" ]
+      then
+        echo "Have another svnserve service is running"
+        return 1
+      fi
+
+      echo 'Start...'
+      svnserve -d \
+        -r $REPOS_PATH \
+        --listen-port ${LISTEN_PORT:-3690} \
+        --log-file $LOG_FILE \
+        --pid-file $PID_FILE
+      local status_log=
+      while [ "x$status_log" != "x`getStatusLogFile`" ]
+      do
+        status_log=`getStatusLogFile`
+        sleep 1
+      done
+      PROCESS_ID=`getProcessId`
+      if [ "x$PROCESS_ID" = "x" ]
+      then
+        echo "FAILED!"
+        return -1
+      fi
+      echo "Running on $PROCESS_ID"
+      ;;
+
+    'restart')
+      action stop
+      action start
+      ;;
+
+    *)
+      echo "Action ${1} is not valid"
+      ;;
+  esac
+}
+
+action $1
+exit $?

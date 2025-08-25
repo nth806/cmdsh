@@ -1,0 +1,81 @@
+#/bin/bash
+
+BASE_DIR=`cd $(dirname "$0"); pwd`
+. ${BASE_DIR}/include.sh
+
+REST_PORT=9090
+PROXY_PORT=9091
+BROWSERMOB_DIR=${SERVICE_DIR}/browsermob-proxy
+
+function action () {
+  local PROCESS_ID=`getProcessId`
+  case "$1" in
+    'add')
+      if [ "x$PROCESS_ID" != "x" ]; then
+        cd $BROWSERMOB_DIR
+        curl -X DELETE http://localhost:$REST_PORT/proxy/$PROXY_PORT
+        curl -X POST -d "port=$PROXY_PORT" -d 'trustAllServers=true' http://localhost:$REST_PORT/proxy
+        echo
+        curl http://localhost:$REST_PORT/proxy/$PROXY_PORT/filter/request -H 'Content-type:text/plain' -X POST -d @filter_request.txt 
+      fi
+      ;;
+
+    'del')
+      curl -X DELETE http://localhost:$REST_PORT/proxy/$PROXY_PORT
+    ;;
+
+    'stop')
+      stopService
+      ;;
+
+    'start')
+      if [ "x$PROCESS_ID" != "x" ]
+      then
+        echo "Server is running"
+        return 1
+      fi
+
+      local tmp_process=`/bin/ps ax | /usr/bin/grep browsermob-proxy | /usr/bin/wc -l`
+      tmp_process=`echo $tmp_process`
+      if  [ "x$tmp_process" != "x1" ]
+      then
+        echo "Have another browsermob service is running"
+        return 1
+      fi
+
+      echo 'Start...'
+      cd $BROWSERMOB_DIR
+      nohup java -Dapp.name="browsermob-proxy" -Dbasedir="$BROWSERMOB_DIR" \
+        -jar "$BROWSERMOB_DIR/lib/browsermob-dist-2.1.4.jar" \
+        -port $REST_PORT \
+        > $LOG_DIR/browsermob.log \
+        2>&1&
+      echo $! > $PID_FILE
+      local status_log=
+      while [ "x$status_log" != "x`getStatusLogFile`" ]
+      do
+        status_log=`getStatusLogFile`
+        sleep 1
+      done
+      PROCESS_ID=`getProcessId`
+      if [ "x$PROCESS_ID" = "x" ]
+      then
+        echo "FAILED!"
+        return -1
+      fi
+      echo "Running on $PROCESS_ID"
+      ;;
+
+    'restart')
+      action stop
+      action start
+      ;;
+
+    *)
+      echo "Action ${1} is not valid" 
+      ;;
+  esac
+}
+
+action $1
+exit $?

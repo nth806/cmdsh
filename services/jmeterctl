@@ -1,0 +1,105 @@
+#/bin/bash
+
+BASE_DIR=`cd $(dirname "$0"); pwd`
+. ${BASE_DIR}/include.sh
+
+JMETER_BIN=jmeter/bin
+export SERVER_PORT=1099
+LOG_UI_FILE=$LOG_DIR/${BASE_NAME}_ui.log
+LOG_SERVER_FILE=$LOG_DIR/${BASE_NAME}_server.log
+JMETER_JAR=ApacheJMeter.jar
+export RMI_HOST_DEF= #"-Djava.rmi.server.hostname=127.0.0.1"
+
+function action () {
+  local PROCESS_ID=`getProcessId`
+  case "$1" in
+    'status')
+      if [ "x$PROCESS_ID" != "x" ]
+      then
+        echo "Server is running process id ${PROCESS_ID}"
+      else
+        echo "Server stopped"
+      fi
+      ;;
+
+    'tail2')
+      if [ "x$2" == "x" ]; then
+        tail -f $LOG_DIR/${BASE_NAME}2.log
+      elif [ -f "${LOG_DIR}/jmeter_$2.log" ]; then
+        tail -f ${LOG_DIR}/jmeter_$2.log
+      fi
+      ;;
+
+    'log2')
+      if [ "x$2" == "x" ]; then
+        open $LOG_DIR/jmeter2.log
+      elif [ -f "${LOG_DIR}/jmeter_$2.log" ]; then
+        open ${LOG_DIR}/jmeter_$2.log
+      fi
+      ;;
+
+    'ui')
+      cd "${SERVICE_DIR}"
+      nohup $JMETER_BIN/jmeter \
+        -j $LOG_UI_FILE \
+        -Duser.dir=${DATA_DIR}/Jmeter/user \
+        > $LOG_DIR/jmeter2.log \
+        2>&1&
+      ;;
+
+    'stop')
+      stopService
+      ;;
+
+    'start')
+      if [ "x$PROCESS_ID" != "x" ]
+      then
+        echo "Server is running"
+        return 1
+      fi
+
+      local tmp_process=`/bin/ps ax | /usr/bin/grep $JMETER_JAR | grep  Dserver_port | /usr/bin/wc -l`
+      tmp_process=`echo $tmp_process`
+      if  [ "x$tmp_process" != "x0" ]
+      then
+        echo "Have another ${JMETER_JAR}-server-mode service is running"
+        return 1
+      fi
+
+      echo 'Start...'
+      shift
+      cd "${SERVICE_DIR}"
+      nohup $JMETER_BIN/jmeter \
+        ${RMI_HOST_DEF} -Dserver_port=${SERVER_PORT:-1099} \
+        -s -j $LOG_SERVER_FILE "$@" \
+        > $LOG_FILE \
+        2>&1&
+      echo $! > $PID_FILE
+      local status_log=
+      while [ "x$status_log" != "x`getStatusLogFile`" ]
+      do
+        status_log=`getStatusLogFile`
+        sleep 1
+      done
+      PROCESS_ID=`getProcessId`
+      if [ "x$PROCESS_ID" = "x" ]
+      then
+        echo "FAILED!"
+        return -1
+      fi
+      echo "Running on $PROCESS_ID"
+      ;;
+
+    'restart')
+      action stop
+      action start
+      ;;
+
+    *)
+      echo "Action ${1} is not valid"
+      ;;
+  esac
+}
+
+action "$@"
+exit $?

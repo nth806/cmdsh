@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+################################################################################
+# Build environment for shopify project
+#
+# Usage:
+#&  `echo_yellow "${EXEC_NAME} [-h|--help]" -en`
+#     Show this help.
+#
+#&  `echo_yellow "${EXEC_NAME} help" -en`
+#
+#&  `echo_yellow "${EXEC_NAME} <shopify arguments>" -en`
+#
+# If the shorcut command is set, it is executed, otherwise the shopify command is retrieved
+################################################################################
+BASE_DIR=`cd $(dirname "$0"); pwd`
+. $BASE_DIR/../include/src
+. $BASE_DIR/../.env
+
+if [ -f .shop.env ]
+then
+  . .shop.env
+fi
+
+# Show help
+if [ "x${1}" = "x" ] || [ "x${1}" = "x-h" ] || [ "x${1}" = "x--help" ]
+then
+  inc_itselfHelp
+fi
+
+CMD_HELP=
+if [ "x${1}" = "x-" ] || [ "x${1}" = "xhelp" ]
+then
+  shift
+  if [ "x${1}" = "x" ] || [ ! -f "${BASE_DIR}/shopify/${1}.sh" ]
+  then
+    BASE_DIR=`cd ${BASE_DIR}/shopify; pwd`
+    . $BASE_DIR/help.sh
+    _run
+    exit
+  fi
+
+  CMD_HELP=${1}
+else
+  SUB_COMMAND=${1:0:1}
+  if [ -f "${BASE_DIR}/shopify/${SUB_COMMAND}.sh" ]
+  then
+    if [ $1 = $SUB_COMMAND ] && ([ "x${2}" = "x-" ] || [ "x${2}" = "xhelp" ])
+    then
+      CMD_HELP=$SUB_COMMAND
+      shift
+    else
+      . ${BASE_DIR}/shopify/${SUB_COMMAND}.sh
+      _run "$@" #&& exit
+    fi
+  fi
+fi
+
+if [ -n $CMD_HELP ]
+then
+  BASE_DIR=`cd ${BASE_DIR}/shopify; pwd`
+  cd $BASE_DIR
+  inc_helpComponent
+  cpnt_help "${CMD_HELP}.sh"
+
+  exit $?
+fi
+
+# Run shopify command
+echo_red "OUT" && exit
+shopify "$@"

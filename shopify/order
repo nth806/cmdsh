@@ -1,0 +1,5 @@
+# Show help for commands in this order
+COMMAND_ARRAY=(
+  t
+  help
+)
